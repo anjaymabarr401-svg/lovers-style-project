@@ -58,37 +58,6 @@ jobs:
                   print('PATCHED:', path)
           PY
 
-      - name: Setup Gradle mirror init script
-        run: |
-          mkdir -p ~/.gradle/init.d
-          cat > ~/.gradle/init.d/mirror.gradle <<'GRADLE'
-          beforeSettings { settings ->
-              settings.pluginManagement {
-                  repositories {
-                      google()
-                      maven { url 'https://maven.aliyun.com/repository/public' }
-                      maven { url 'https://maven.aliyun.com/repository/gradle-plugin' }
-                      maven { url 'https://maven-central.storage-download.googleapis.com/maven2/' }
-                      gradlePluginPortal()
-                  }
-              }
-          }
-          allprojects {
-              buildscript {
-                  repositories {
-                      google()
-                      maven { url 'https://maven.aliyun.com/repository/public' }
-                      maven { url 'https://maven-central.storage-download.googleapis.com/maven2/' }
-                  }
-              }
-              repositories {
-                  google()
-                  maven { url 'https://maven.aliyun.com/repository/public' }
-                  maven { url 'https://maven-central.storage-download.googleapis.com/maven2/' }
-              }
-          }
-          GRADLE
-
       - name: Scaffold fresh Android project
         run: |
           flutter create --org com.loversstyle --project-name lovers_style --platforms=android _scaffold
@@ -268,20 +237,43 @@ jobs:
           </manifest>
           XML
 
+          sed -i 's|distributionUrl=.*|distributionUrl=https\\://services.gradle.org/distributions/gradle-8.7-all.zip|' android/gradle/wrapper/gradle-wrapper.properties
+
+          echo "android.suppressUnsupportedCompileSdk=36" >> android/gradle.properties
+
           python3 - <<'PY'
           import re
+
+          # Patch settings.gradle: plugin version + mirror di dalam blok repositories asli
           p = 'android/settings.gradle'
           s = open(p).read()
           s = re.sub(r'(id\s+"com\.android\.application"\s+version\s+")[^"]+(")', r'\g<1>8.5.0\g<2>', s)
           s = re.sub(r'(id\s+"org\.jetbrains\.kotlin\.android"\s+version\s+")[^"]+(")', r'\g<1>2.0.21\g<2>', s)
+          if 'maven-central.storage-download.googleapis.com' not in s:
+              s = s.replace(
+                  'mavenCentral()',
+                  'maven { url "https://maven-central.storage-download.googleapis.com/maven2/" }\n                maven { url "https://maven.aliyun.com/repository/public" }\n                mavenCentral()'
+              )
+          if 'aliyun.com/repository/gradle-plugin' not in s:
+              s = s.replace(
+                  'gradlePluginPortal()',
+                  'maven { url "https://maven.aliyun.com/repository/gradle-plugin" }\n                gradlePluginPortal()'
+              )
           open(p, 'w').write(s)
           print('PATCHED settings.gradle')
-          PY
 
-          sed -i 's|distributionUrl=.*|distributionUrl=https\\://services.gradle.org/distributions/gradle-8.7-all.zip|' android/gradle/wrapper/gradle-wrapper.properties
+          # Patch root build.gradle: mirror di dalam allprojects.repositories
+          p = 'android/build.gradle'
+          s = open(p).read()
+          if 'maven-central.storage-download.googleapis.com' not in s:
+              s = s.replace(
+                  'mavenCentral()',
+                  'maven { url "https://maven-central.storage-download.googleapis.com/maven2/" }\n        maven { url "https://maven.aliyun.com/repository/public" }\n        mavenCentral()'
+              )
+          open(p, 'w').write(s)
+          print('PATCHED android/build.gradle')
 
-          python3 - <<'PY'
-          import re
+          # Patch app/build.gradle: SDK, NDK, desugaring, multidex
           p = 'android/app/build.gradle'
           s = open(p).read()
           s = s.replace('com.loversstyle.lovers_style', 'com.loversstyle.app')
@@ -304,21 +296,6 @@ jobs:
               s = s.replace('defaultConfig {', 'defaultConfig {\n        multiDexEnabled true')
           open(p, 'w').write(s)
           print('PATCHED app/build.gradle')
-          PY
-
-      - name: Fix Gradle repository conflict
-        run: |
-          python3 - <<'PY'
-          import re
-          p = 'android/settings.gradle'
-          s = open(p).read()
-          if 'dependencyResolutionManagement' in s:
-              s = re.sub(r'RepositoriesMode\.FAIL_ON_PROJECT_REPOS', 'RepositoriesMode.PREFER_PROJECT', s)
-              print('Changed repositoriesMode to PREFER_PROJECT')
-          else:
-              s += "\ndependencyResolutionManagement {\n    repositoriesMode.set(RepositoriesMode.PREFER_PROJECT)\n    repositories {\n        google()\n        mavenCentral()\n    }\n}\n"
-              print('Added dependencyResolutionManagement with PREFER_PROJECT')
-          open(p, 'w').write(s)
           PY
 
       - name: Clean & get dependencies after scaffold
