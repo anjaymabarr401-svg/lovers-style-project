@@ -275,6 +275,25 @@ jobs:
           print('PATCHED app/build.gradle')
           PY
 
+      - name: Replace Maven Central with mirror
+        run: |
+          cat > ~/.gradle/init.d/mirror.gradle <<'GRADLE'
+          allprojects {
+              buildscript {
+                  repositories {
+                      maven { url 'https://maven-central.storage-download.googleapis.com/maven2/' }
+                      maven { url 'https://maven.aliyun.com/repository/public' }
+                      google()
+                  }
+              }
+              repositories {
+                  maven { url 'https://maven-central.storage-download.googleapis.com/maven2/' }
+                  maven { url 'https://maven.aliyun.com/repository/public' }
+                  google()
+              }
+          }
+          GRADLE
+
       - name: Clean & get dependencies after scaffold
         run: |
           flutter clean
