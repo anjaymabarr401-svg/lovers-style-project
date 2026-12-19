@@ -2,12 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'config.dart';
 import 'theme.dart';
+import 'models.dart';
 import 'services/supabase_service.dart';
 import 'services/location_service.dart';
 import 'services/notification_service.dart';
-import 'screens/login_screen.dart';
-import 'screens/pairing_screen.dart';
-import 'screens/home_screen.dart';
+import 'screens/home_shell.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -19,13 +18,34 @@ Future<void> main() async {
   await NotificationService().requestPermissions();
   await LocationService().ensurePermissions();
 
-  final session = Supabase.instance.client.auth.currentSession;
-  runApp(LoversStyleApp(loggedIn: session != null));
+  final client = Supabase.instance.client;
+  if (client.auth.currentUser == null) {
+    try {
+      await client.auth.signInAnonymously();
+    } catch (_) {}
+  }
+
+  final uid = client.auth.currentUser?.id;
+  if (uid != null) {
+    final existing = await SupabaseService.getUser(uid);
+    if (existing == null) {
+      final handle = 'guest${uid.substring(0, 6).toLowerCase()}';
+      await SupabaseService.upsertUser(
+        id: uid,
+        username: 'Guest',
+        handle: handle,
+      );
+    }
+    try {
+      await LocationService().startTracking(uid);
+    } catch (_) {}
+  }
+
+  runApp(const LoversStyleApp());
 }
 
 class LoversStyleApp extends StatelessWidget {
-  final bool loggedIn;
-  const LoversStyleApp({super.key, required this.loggedIn});
+  const LoversStyleApp({super.key});
 
   @override
   Widget build(BuildContext context) {
@@ -33,7 +53,7 @@ class LoversStyleApp extends StatelessWidget {
       title: 'Lovers Style',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.dark(),
-      home: loggedIn ? const _BootRouter() : const LoginScreen(),
+      home: const _BootRouter(),
     );
   }
 }
@@ -46,51 +66,41 @@ class _BootRouter extends StatefulWidget {
 }
 
 class _BootRouterState extends State<_BootRouter> {
+  AppUser? _me;
+  bool _loading = true;
+
   @override
   void initState() {
     super.initState();
-    _boot();
+    _load();
   }
 
-  Future<void> _boot() async {
+  Future<void> _load() async {
     final uid = Supabase.instance.client.auth.currentUser?.id;
     if (uid == null) {
-      if (mounted) {
-        Navigator.of(context).pushAndRemoveUntil(
-          MaterialPageRoute(builder: (_) => const LoginScreen()),
-          (_) => false,
-        );
-      }
+      setState(() => _loading = false);
       return;
     }
     final me = await SupabaseService.getUser(uid);
     if (!mounted) return;
-    if (me == null) {
-      Navigator.of(context).pushAndRemoveUntil(
-        MaterialPageRoute(builder: (_) => const LoginScreen()),
-        (_) => false,
-      );
-      return;
-    }
-    await LocationService().startTracking(uid);
-    if (!mounted) return;
-    if (me.partnerId == null) {
-      Navigator.of(context).pushAndRemoveUntil(
-        MaterialPageRoute(builder: (_) => PairingScreen(me: me)),
-        (_) => false,
-      );
-    } else {
-      Navigator.of(context).pushAndRemoveUntil(
-        MaterialPageRoute(builder: (_) => HomeScreen(me: me)),
-        (_) => false,
-      );
-    }
+    setState(() {
+      _me = me;
+      _loading = false;
+    });
   }
 
   @override
   Widget build(BuildContext context) {
-    return const Scaffold(
-      body: Center(child: CircularProgressIndicator()),
-    );
+    if (_loading) {
+      return const Scaffold(
+        body: Center(child: CircularProgressIndicator()),
+      );
+    }
+    if (_me == null) {
+      return const Scaffold(
+        body: Center(child: Text('Gagal memuat akun. Tutup lalu buka ulang.')),
+      );
+    }
+    return HomeShell(me: _me!);
   }
 }
