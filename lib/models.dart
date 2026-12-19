@@ -1,35 +1,75 @@
 class AppUser {
   final String id;
   final String username;
+  final String? handle;
+  final String? avatarUrl;
+  final String? bannerUrl;
+  final String bio;
+  final String link;
   final String? partnerId;
   final String status;
   final String wallpaper;
+  final bool isVerified;
+  final bool isDeveloper;
+  final int followers;
+  final int following;
+  final int likesTotal;
   final DateTime createdAt;
 
   AppUser({
     required this.id,
     required this.username,
+    this.handle,
+    this.avatarUrl,
+    this.bannerUrl,
+    this.bio = '',
+    this.link = '',
     this.partnerId,
     this.status = 'Belum diset',
     this.wallpaper = 'default',
+    this.isVerified = false,
+    this.isDeveloper = false,
+    this.followers = 0,
+    this.following = 0,
+    this.likesTotal = 0,
     required this.createdAt,
   });
 
   Map<String, dynamic> toMap() => {
         'id': id,
         'username': username,
+        'handle': handle,
+        'avatar_url': avatarUrl,
+        'banner_url': bannerUrl,
+        'bio': bio,
+        'link': link,
         'partner_id': partnerId,
         'status': status,
         'wallpaper': wallpaper,
+        'is_verified': isVerified,
+        'is_developer': isDeveloper,
+        'followers': followers,
+        'following': following,
+        'likes_total': likesTotal,
         'created_at': createdAt.toIso8601String(),
       };
 
   factory AppUser.fromMap(Map<String, dynamic> m) => AppUser(
         id: m['id'] as String,
-        username: m['username'] as String? ?? 'Anonim',
+        username: m['username'] as String? ?? 'Guest',
+        handle: m['handle'] as String?,
+        avatarUrl: m['avatar_url'] as String?,
+        bannerUrl: m['banner_url'] as String?,
+        bio: m['bio'] as String? ?? '',
+        link: m['link'] as String? ?? '',
         partnerId: m['partner_id'] as String?,
         status: m['status'] as String? ?? 'Belum diset',
         wallpaper: m['wallpaper'] as String? ?? 'default',
+        isVerified: m['is_verified'] as bool? ?? false,
+        isDeveloper: m['is_developer'] as bool? ?? false,
+        followers: (m['followers'] as num?)?.toInt() ?? 0,
+        following: (m['following'] as num?)?.toInt() ?? 0,
+        likesTotal: (m['likes_total'] as num?)?.toInt() ?? 0,
         createdAt: DateTime.tryParse(m['created_at']?.toString() ?? '') ??
             DateTime.now(),
       );
@@ -76,8 +116,8 @@ class LocationPing {
         battery: (m['battery'] as num?)?.toInt() ?? 0,
         charging: m['charging'] as bool? ?? false,
         activity: m['activity'] as String? ?? 'diam',
-        timestamp: DateTime.tryParse(m['ts']?.toString() ?? '') ??
-            DateTime.now(),
+        timestamp:
+            DateTime.tryParse(m['ts']?.toString() ?? '') ?? DateTime.now(),
       );
 
   static String classifySpeed(double kmh) {
