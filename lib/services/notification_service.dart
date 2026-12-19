@@ -1,3 +1,4 @@
+import 'dart:typed_data';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 
 class NotificationService {
@@ -23,13 +24,13 @@ class NotificationService {
     await android?.requestNotificationsPermission();
   }
 
-  /// Tampil notifikasi dengan bunyi "ting" + getar + muncul di layar kunci.
   Future<void> showPartnerAlert({
     required String title,
     required String body,
   }) async {
     await init();
-    const details = AndroidNotificationDetails(
+
+    final details = AndroidNotificationDetails(
       'partner_alert',
       'Pesan Pasangan',
       channelDescription: 'Notifikasi custom dari pasangan',
@@ -41,13 +42,14 @@ class NotificationService {
       fullScreenIntent: true,
       category: AndroidNotificationCategory.message,
       visibility: NotificationVisibility.public,
-      styleInformation: BigTextStyleInformation(''),
+      styleInformation: const BigTextStyleInformation(''),
     );
+
     await _plugin.show(
       DateTime.now().millisecondsSinceEpoch % 1000000,
       title,
       body,
-      const NotificationDetails(android: details),
+      NotificationDetails(android: details),
     );
   }
 }
