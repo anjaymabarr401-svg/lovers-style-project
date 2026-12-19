@@ -120,7 +120,7 @@ class _ThreadsFeedState extends State<ThreadsFeed> {
                     Row(
                       children: [
                         Icon(
-                          _isPrivate ? Icons.incognito : Icons.public,
+                          _isPrivate ? Icons.visibility_off : Icons.public,
                           size: 16,
                           color: Colors.white70,
                         ),
@@ -180,7 +180,7 @@ class _ThreadsFeedState extends State<ThreadsFeed> {
                                             const Color(0xFF2A1B3D),
                                         child: Icon(
                                           isAnon
-                                              ? Icons.incognito
+                                              ? Icons.visibility_off
                                               : Icons.person,
                                           size: 18,
                                           color: Colors.white70,
