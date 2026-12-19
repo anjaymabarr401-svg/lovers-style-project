@@ -58,6 +58,37 @@ jobs:
                   print('PATCHED:', path)
           PY
 
+      - name: Setup Gradle mirror init script
+        run: |
+          mkdir -p ~/.gradle/init.d
+          cat > ~/.gradle/init.d/mirror.gradle <<'GRADLE'
+          beforeSettings { settings ->
+              settings.pluginManagement {
+                  repositories {
+                      google()
+                      maven { url 'https://maven.aliyun.com/repository/public' }
+                      maven { url 'https://maven.aliyun.com/repository/gradle-plugin' }
+                      maven { url 'https://maven-central.storage-download.googleapis.com/maven2/' }
+                      gradlePluginPortal()
+                  }
+              }
+          }
+          allprojects {
+              buildscript {
+                  repositories {
+                      google()
+                      maven { url 'https://maven.aliyun.com/repository/public' }
+                      maven { url 'https://maven-central.storage-download.googleapis.com/maven2/' }
+                  }
+              }
+              repositories {
+                  google()
+                  maven { url 'https://maven.aliyun.com/repository/public' }
+                  maven { url 'https://maven-central.storage-download.googleapis.com/maven2/' }
+              }
+          }
+          GRADLE
+
       - name: Scaffold fresh Android project
         run: |
           flutter create --org com.loversstyle --project-name lovers_style --platforms=android _scaffold
@@ -274,25 +305,6 @@ jobs:
           open(p, 'w').write(s)
           print('PATCHED app/build.gradle')
           PY
-
-      - name: Replace Maven Central with mirror
-        run: |
-          cat > ~/.gradle/init.d/mirror.gradle <<'GRADLE'
-          allprojects {
-              buildscript {
-                  repositories {
-                      maven { url 'https://maven-central.storage-download.googleapis.com/maven2/' }
-                      maven { url 'https://maven.aliyun.com/repository/public' }
-                      google()
-                  }
-              }
-              repositories {
-                  maven { url 'https://maven-central.storage-download.googleapis.com/maven2/' }
-                  maven { url 'https://maven.aliyun.com/repository/public' }
-                  google()
-              }
-          }
-          GRADLE
 
       - name: Clean & get dependencies after scaffold
         run: |
