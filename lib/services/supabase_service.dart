@@ -1,3 +1,4 @@
+import 'dart:typed_data';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../models.dart';
 
@@ -7,10 +8,12 @@ class SupabaseService {
   static Future<void> upsertUser({
     required String id,
     required String username,
+    String? handle,
   }) async {
     await client.from('users').upsert({
       'id': id,
       'username': username,
+      if (handle != null) 'handle': handle,
       'updated_at': DateTime.now().toIso8601String(),
     }, onConflict: 'id');
   }
@@ -22,25 +25,81 @@ class SupabaseService {
     return AppUser.fromMap(data);
   }
 
+  static Future<bool> isHandleTaken(String handle, String excludeId) async {
+    final data = await client
+        .from('users')
+        .select('id')
+        .ilike('handle', handle)
+        .neq('id', excludeId)
+        .limit(1);
+    return (data as List).isNotEmpty;
+  }
+
+  static Future<bool> isDeveloperHandle(String handle) async {
+    final data = await client
+        .from('developers')
+        .select('handle')
+        .ilike('handle', handle)
+        .maybeSingle();
+    return data != null;
+  }
+
+  static Future<void> updateProfile({
+    required String id,
+    required String username,
+    required String handle,
+    required String bio,
+    required String link,
+    String? avatarUrl,
+    String? bannerUrl,
+    required bool verified,
+    required bool developer,
+  }) async {
+    await client.from('users').update({
+      'username': username,
+      'handle': handle,
+      'bio': bio,
+      'link': link,
+      if (avatarUrl != null) 'avatar_url': avatarUrl,
+      if (bannerUrl != null) 'banner_url': bannerUrl,
+      'is_verified': verified,
+      'is_developer': developer,
+      'updated_at': DateTime.now().toIso8601String(),
+    }).eq('id', id);
+  }
+
   static Future<void> updateUsername(String id, String username) async {
     await client
         .from('users')
-        .update({'username': username, 'updated_at': DateTime.now().toIso8601String()})
+        .update({'username': username})
         .eq('id', id);
   }
 
   static Future<void> updateStatus(String id, String status) async {
     await client
         .from('users')
-        .update({'status': status, 'updated_at': DateTime.now().toIso8601String()})
+        .update({'status': status})
         .eq('id', id);
   }
 
   static Future<void> updateWallpaper(String id, String wallpaper) async {
     await client
         .from('users')
-        .update({'wallpaper': wallpaper, 'updated_at': DateTime.now().toIso8601String()})
+        .update({'wallpaper': wallpaper})
         .eq('id', id);
+  }
+
+  static Future<String> uploadImage({
+    required String bucket,
+    required String path,
+    required List<int> bytes,
+  }) async {
+    await client.storage.from(bucket).uploadBinary(
+          path,
+          Uint8List.fromList(bytes),
+          fileOptions: const FileOptions(upsert: true),
+        );
+    return client.storage.from(bucket).getPublicUrl(path);
   }
 
   static Future<void> createPairingCode(String code, String ownerId) async {
@@ -65,14 +124,8 @@ class SupabaseService {
     final expires = DateTime.tryParse(data['expires_at']?.toString() ?? '');
     if (expires == null || DateTime.now().isAfter(expires)) return null;
 
-    await client
-        .from('users')
-        .update({'partner_id': joinerId, 'updated_at': DateTime.now().toIso8601String()})
-        .eq('id', ownerId);
-    await client
-        .from('users')
-        .update({'partner_id': ownerId, 'updated_at': DateTime.now().toIso8601String()})
-        .eq('id', joinerId);
+    await client.from('users').update({'partner_id': joinerId}).eq('id', ownerId);
+    await client.from('users').update({'partner_id': ownerId}).eq('id', joinerId);
     await client.from('pairing_codes').delete().eq('code', code);
     return ownerId;
   }
