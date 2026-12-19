@@ -306,6 +306,21 @@ jobs:
           print('PATCHED app/build.gradle')
           PY
 
+      - name: Fix Gradle repository conflict
+        run: |
+          python3 - <<'PY'
+          import re
+          p = 'android/settings.gradle'
+          s = open(p).read()
+          if 'dependencyResolutionManagement' in s:
+              s = re.sub(r'RepositoriesMode\.FAIL_ON_PROJECT_REPOS', 'RepositoriesMode.PREFER_PROJECT', s)
+              print('Changed repositoriesMode to PREFER_PROJECT')
+          else:
+              s += "\ndependencyResolutionManagement {\n    repositoriesMode.set(RepositoriesMode.PREFER_PROJECT)\n    repositories {\n        google()\n        mavenCentral()\n    }\n}\n"
+              print('Added dependencyResolutionManagement with PREFER_PROJECT')
+          open(p, 'w').write(s)
+          PY
+
       - name: Clean & get dependencies after scaffold
         run: |
           flutter clean
