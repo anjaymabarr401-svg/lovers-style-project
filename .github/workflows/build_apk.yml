@@ -25,6 +25,9 @@ jobs:
           channel: 'stable'
           cache: true
 
+      - name: Ensure assets folder exists
+        run: mkdir -p assets/sounds && touch assets/sounds/.keep
+
       - name: Get dependencies
         run: flutter pub get
 
@@ -46,6 +49,8 @@ jobs:
                   s2 = re.sub(r'(android\s*\{)', r'\1\n    namespace "com.llfbandit.app_links"', s2, count=1)
               if 'flutter_local_notifications' in path and 'namespace' not in s2:
                   s2 = re.sub(r'(android\s*\{)', r'\1\n    namespace "dexterous.com.flutter.local_notifications"', s2, count=1)
+              if 'image_picker_android' in path and 'namespace' not in s2:
+                  s2 = re.sub(r'(android\s*\{)', r'\1\n    namespace "io.flutter.plugins.imagepicker"', s2, count=1)
 
               if s2 != s:
                   with open(path, 'w') as f:
@@ -68,9 +73,111 @@ jobs:
           cat > android/app/src/main/kotlin/com/loversstyle/app/MainActivity.kt <<'KOTLIN'
           package com.loversstyle.app
 
+          import android.content.res.AssetFileDescriptor
+          import android.media.AudioAttributes
+          import android.media.MediaPlayer
+          import android.media.Ringtone
+          import android.media.RingtoneManager
+          import android.os.Build
+          import android.os.VibrationEffect
+          import android.os.Vibrator
+          import android.os.VibratorManager
           import io.flutter.embedding.android.FlutterActivity
+          import io.flutter.embedding.engine.FlutterEngine
+          import io.flutter.plugin.common.MethodChannel
 
-          class MainActivity : FlutterActivity()
+          class MainActivity : FlutterActivity() {
+              private val channelName = "lovers_style/native"
+              private var player: MediaPlayer? = null
+              private var ringtone: Ringtone? = null
+
+              override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
+                  super.configureFlutterEngine(flutterEngine)
+
+                  MethodChannel(flutterEngine.dartExecutor.binaryMessenger, channelName)
+                      .setMethodCallHandler { call, result ->
+                          when (call.method) {
+                              "playNotifSound" -> {
+                                  val sound = call.argument<String>("sound") ?: "default"
+                                  playSound(sound)
+                                  result.success(true)
+                              }
+                              "stopSound" -> {
+                                  stopSound()
+                                  result.success(true)
+                              }
+                              "vibrate" -> {
+                                  doVibrate()
+                                  result.success(true)
+                              }
+                              else -> result.notImplemented()
+                          }
+                      }
+              }
+
+              private fun playSound(name: String) {
+                  try {
+                      stopSound()
+                      if (name.startsWith("asset:")) {
+                          val assetPath = name.removePrefix("asset:")
+                          val afd: AssetFileDescriptor = assets.openFd(assetPath)
+                          player = MediaPlayer().apply {
+                              setAudioAttributes(
+                                  AudioAttributes.Builder()
+                                      .setUsage(AudioAttributes.USAGE_NOTIFICATION)
+                                      .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                                      .build()
+                              )
+                              setDataSource(afd.fileDescriptor, afd.startOffset, afd.length)
+                              afd.close()
+                              prepare()
+                              start()
+                          }
+                      } else {
+                          val uri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
+                          ringtone = RingtoneManager.getRingtone(applicationContext, uri)
+                          ringtone?.play()
+                      }
+                  } catch (_: Exception) {
+                      try {
+                          val uri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
+                          ringtone = RingtoneManager.getRingtone(applicationContext, uri)
+                          ringtone?.play()
+                      } catch (_: Exception) {}
+                  }
+              }
+
+              private fun stopSound() {
+                  try {
+                      player?.stop()
+                      player?.release()
+                      player = null
+                  } catch (_: Exception) {}
+                  try {
+                      ringtone?.stop()
+                      ringtone = null
+                  } catch (_: Exception) {}
+              }
+
+              private fun doVibrate() {
+                  val pattern = longArrayOf(0, 400, 200, 400)
+                  try {
+                      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                          val manager = getSystemService(VIBRATOR_MANAGER_SERVICE) as VibratorManager
+                          manager.defaultVibrator.vibrate(VibrationEffect.createWaveform(pattern, -1))
+                      } else {
+                          @Suppress("DEPRECATION")
+                          val v = getSystemService(VIBRATOR_SERVICE) as Vibrator
+                          if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                              v.vibrate(VibrationEffect.createWaveform(pattern, -1))
+                          } else {
+                              @Suppress("DEPRECATION")
+                              v.vibrate(pattern, -1)
+                          }
+                      }
+                  } catch (_: Exception) {}
+              }
+          }
           KOTLIN
 
           cat > android/app/src/main/AndroidManifest.xml <<'XML'
@@ -85,8 +192,10 @@ jobs:
               <uses-permission android:name="android.permission.VIBRATE"/>
               <uses-permission android:name="android.permission.WAKE_LOCK"/>
               <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT"/>
+              <uses-permission android:name="android.permission.CAMERA"/>
 
               <uses-feature android:name="android.hardware.location.gps" android:required="false"/>
+              <uses-feature android:name="android.hardware.camera" android:required="false"/>
 
               <application
                   android:label="Lovers Style"
@@ -128,8 +237,16 @@ jobs:
           </manifest>
           XML
 
-          sed -i 's/id "com.android.application" version "8.1.0"/id "com.android.application" version "8.5.0"/' android/settings.gradle
-          sed -i 's/id "org.jetbrains.kotlin.android" version "1.7.10"/id "org.jetbrains.kotlin.android" version "1.9.23"/' android/settings.gradle
+          python3 - <<'PY'
+          import re
+          p = 'android/settings.gradle'
+          s = open(p).read()
+          s = re.sub(r'(id\s+"com\.android\.application"\s+version\s+")[^"]+(")', r'\g<1>8.5.0\g<2>', s)
+          s = re.sub(r'(id\s+"org\.jetbrains\.kotlin\.android"\s+version\s+")[^"]+(")', r'\g<1>2.0.21\g<2>', s)
+          open(p, 'w').write(s)
+          print('PATCHED settings.gradle')
+          PY
+
           sed -i 's|distributionUrl=.*|distributionUrl=https\\://services.gradle.org/distributions/gradle-8.7-all.zip|' android/gradle/wrapper/gradle-wrapper.properties
 
           python3 - <<'PY'
@@ -164,11 +281,11 @@ jobs:
           flutter pub get
 
       - name: Build release APK
-        run: flutter build apk --release --split-per-abi
+        run: flutter build apk --release
 
       - name: Upload APK artifacts
         uses: actions/upload-artifact@v4
         with:
           name: lovers-style-apk
-          path: build/app/outputs/flutter-apk/*.apk
+          path: build/app/outputs/flutter-apk/app-release.apk
           retention-days: 30
